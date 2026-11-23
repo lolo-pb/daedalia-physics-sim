@@ -37,6 +37,8 @@ std::string_view ControllerName(ControllerType type) {
 		return "horizon";
 	case ControllerType::F450PositionHold:
 		return "position-hold";
+	case ControllerType::F450NnAltitude:
+		return "nn-altitude";
 	case ControllerType::C172Direct:
 		return "direct";
 	}

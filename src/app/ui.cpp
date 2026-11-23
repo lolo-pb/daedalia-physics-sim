@@ -10,6 +10,7 @@ const char *ControllerName(ControllerType type) {
     case ControllerType::F450Angle: return "F450 angle";
     case ControllerType::F450Horizon: return "F450 horizon";
     case ControllerType::F450PositionHold: return "F450 position hold";
+    case ControllerType::F450NnAltitude: return "F450 NN altitude placeholder";
     case ControllerType::C172Direct: return "C172 direct";
     }
     return "Unknown";
@@ -41,9 +42,10 @@ PhysicsPanelResult DrawPhysicsPanel(Simulation &simulation, bool &paused,
         ImGui::Text("Throttle: %.3f", simulation.GetActiveControllerThrottle());
         ImGui::TextUnformatted("W/S pitch, A/D roll: adjust attitude target; Q/E yaw; R/F throttle");
         ImGui::TextUnformatted("Controller-owned motor mixer; no simulator stabilization");
-    } else if (active_controller == ControllerType::F450PositionHold) {
+    } else if (active_controller == ControllerType::F450PositionHold || active_controller == ControllerType::F450NnAltitude) {
         ImGui::TextUnformatted("W/S north/south target, A/D west/east target, R/F altitude target, Q/E heading target");
         ImGui::TextUnformatted("GPS/barometer/IMU position hold with a controller-owned motor mixer");
+        if (active_controller == ControllerType::F450NnAltitude) ImGui::TextUnformatted("Altitude correction placeholder returns zero");
     } else {
         ImGui::Text("Throttle: %.3f", simulation.GetActiveControllerThrottle());
         ImGui::TextUnformatted("W/S elevator, A/D aileron, Q/E rudder, R/F throttle");

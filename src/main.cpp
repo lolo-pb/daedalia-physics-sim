@@ -16,8 +16,8 @@
 int main(int argc, char **argv) {
 	if (argc > 1 && std::string_view(argv[1]) == "--trajectory-test") {
         if ((argc != 4 && argc != 6) || std::string_view(argv[2]) != "f450" ||
-            std::string_view(argv[3]) != "position-hold" || (argc == 6 && std::string_view(argv[4]) != "--mass-kg")) {
-            std::fprintf(stderr, "Usage: %s --trajectory-test f450 position-hold [--mass-kg kg]\n", argv[0]);
+            (std::string_view(argv[3]) != "position-hold" && std::string_view(argv[3]) != "nn-altitude") || (argc == 6 && std::string_view(argv[4]) != "--mass-kg")) {
+            std::fprintf(stderr, "Usage: %s --trajectory-test f450 position-hold|nn-altitude [--mass-kg kg]\n", argv[0]);
             return EXIT_FAILURE;
         }
         double mass = 1.4;
@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
             }
         }
         try {
-            RunTrajectoryTest(mass);
+            RunTrajectoryTest(mass, argv[3]);
             return EXIT_SUCCESS;
         } catch (const std::exception &error) {
             std::fprintf(stderr, "Daedalia: %s\n", error.what());
@@ -47,10 +47,10 @@ int main(int argc, char **argv) {
 	for (int i = 1; i < argc; ++i) {
 		const std::string_view argument(argv[i]);
 		if (argument == "--help") {
-            std::printf("Trajectory: %s --trajectory-test f450 position-hold [--mass-kg kg]\n", argv[0]);
+            std::printf("Trajectory: %s --trajectory-test f450 position-hold|nn-altitude [--mass-kg kg]\n", argv[0]);
 			std::printf("Usage: %s [--aircraft f450|c172] [--smoke-test]\n", argv[0]);
 			std::printf("       %s --altitude-test <aircraft> <controller> <seconds> [--plot]\n"
-									"Controllers: f450: demo, angle, horizon, position-hold; c172: direct\n",
+									"Controllers: f450: demo, angle, horizon, position-hold, nn-altitude; c172: direct\n",
 									argv[0]);
 			return EXIT_SUCCESS;
 		}

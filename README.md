@@ -37,7 +37,7 @@ This writes `build/compile_commands.json`.
 
 The startup menu selects an aircraft. The Physics panel selects one of that aircraft's available controllers:
 
-- F450: demo, angle, horizon, and position hold
+- F450: demo, angle, horizon, position hold, and NN altitude placeholder
 - C172: direct
 
 The application supports keyboard controller input, a right-mouse camera, pause, single step, reset, aircraft follow, and configurable simulation frequency. The simulation/controller/sensor tick defaults to 60 Hz and can be set from 1 to 240 Hz. JSBSim uses smaller internal integration steps where required by the aircraft definition.
@@ -135,3 +135,9 @@ at 45 seconds. Height uses the barometer and vertical speed is positive up.
 Each numbered CSV in `outputs/` pairs the sensor readings at the start of a
 tick with the commands applied during that tick. The console reports altitude
 RMSE per segment and mean collective and vertical speed from 10 to 15 seconds.
+
+Run the NN altitude placeholder with:
+
+    ./build/daedalia --trajectory-test f450 nn-altitude --mass-kg 1.6
+
+Its altitude correction currently returns zero.

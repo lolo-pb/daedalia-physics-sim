@@ -11,12 +11,12 @@
 #include <stdexcept>
 #include <string>
 
-void RunTrajectoryTest(double mass_kg) {
+void RunTrajectoryTest(double mass_kg, std::string_view controller) {
     auto aircraft = GetAircraftDefinition(AircraftType::F450);
     aircraft.empty_mass_kg = mass_kg;
     Simulation sim(aircraft);
     const auto controllers = aircraft.available_controllers;
-    const auto slot = std::ranges::find(controllers, ControllerType::F450PositionHold);
+    const auto slot = std::ranges::find(controllers, controller == "nn-altitude" ? ControllerType::F450NnAltitude : ControllerType::F450PositionHold);
     if (slot == controllers.end()) throw std::runtime_error("F450 position hold unavailable");
     sim.SelectController(static_cast<int>(slot - controllers.begin()) + 1);
     sim.SetPhysicsFrequencyHz(60);
@@ -24,7 +24,7 @@ void RunTrajectoryTest(double mass_kg) {
     const auto origin = sim.GetLatestGpsSample().position_ned_ft;
     const double initial_height = BarometricAltitudeFt(sim.GetLatestBarometerSample().pressure_psf);
     std::filesystem::create_directories("outputs");
-    const auto prefix = "outputs/f450_position-hold_trajectory_" + std::to_string(mass_kg) + "kg_";
+    const auto prefix = "outputs/f450_" + std::string(controller) + "_trajectory_" + std::to_string(mass_kg) + "kg_";
     std::string path;
     auto close_file = [](FILE *f) { std::fclose(f); };
     std::unique_ptr<FILE, decltype(close_file)> file(nullptr, close_file);
@@ -34,7 +34,9 @@ void RunTrajectoryTest(double mass_kg) {
         if (!file && errno != EEXIST) throw std::runtime_error("Cannot open " + path);
     }
     std::fputs("tick,time_s,mass_kg,target_north_ft,target_east_ft,target_height_ft,north_ft,east_ft,height_ft,"
-               "vertical_speed_fps,base_throttle,altitude_pid,collective,motor_fr,motor_al,motor_fl,motor_ar\n", file.get());
+               "vertical_speed_fps,base_throttle,", file.get());
+    std::fputs(controller == "nn-altitude" ? "altitude_correction" : "altitude_pid", file.get());
+    std::fputs(",collective,motor_fr,motor_al,motor_fl,motor_ar\n", file.get());
 
     size_t segment = 0;
     double squared_errors[BaselineTrajectory.size()]{};
