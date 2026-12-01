@@ -25,6 +25,8 @@ public:
     double GetMassKg() const;
     void SetPositionTarget(PositionTarget absolute_target);
     AltitudeCommands GetAltitudeCommands() const;
+    void SetNnThrottleCommand(float throttle_command);
+    std::array<double, 2> GetNnAltitudeObservation() const;
     void SelectController(int slot);
     void Step(const ControllerKeys &keys);
     void Reset();

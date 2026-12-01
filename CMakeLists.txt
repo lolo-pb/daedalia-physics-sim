@@ -86,6 +86,7 @@ target_include_directories(controller PUBLIC
 )
 
 add_executable(daedalia
+    src/app/altitude_training.cpp
     src/app/altitude_test.cpp
     src/app/trajectory_test.cpp
     src/app/application.cpp
@@ -119,6 +120,7 @@ target_compile_definitions(daedalia PRIVATE
 )
 
 if(BUILD_TESTING)
+    add_test(NAME altitude_training_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/altitude_training_test.py)
     add_test(
         NAME f450_backend_smoke_test
         COMMAND daedalia --smoke-test --aircraft f450

@@ -3,6 +3,7 @@
 #include "app/simulation.hpp"
 
 #include "app/altitude_test.hpp"
+#include "app/altitude_training.hpp"
 #include "app/trajectory_test.hpp"
 
 #include <charconv>
@@ -14,6 +15,10 @@
 #include <string_view>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--altitude-training") {
+        try { RunAltitudeTraining(); return EXIT_SUCCESS; }
+        catch (const std::exception &error) { std::fprintf(stderr, "Daedalia: %s\n", error.what()); return EXIT_FAILURE; }
+    }
 	if (argc > 1 && std::string_view(argv[1]) == "--trajectory-test") {
         if ((argc != 4 && argc != 6) || std::string_view(argv[2]) != "f450" ||
             (std::string_view(argv[3]) != "position-hold" && std::string_view(argv[3]) != "nn-altitude") || (argc == 6 && std::string_view(argv[4]) != "--mass-kg")) {

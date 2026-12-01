@@ -73,10 +73,14 @@ void Simulation::SetPositionTarget(PositionTarget target) {
     if (impl_->active == ControllerType::F450NnAltitude) impl_->f450_nn_altitude.SetTarget(target);
     else impl_->f450_position_hold.SetTarget(target);
 }
+void Simulation::SetNnThrottleCommand(float throttle_command) { impl_->f450_nn_altitude.SetThrottleCommand(throttle_command); }
+std::array<double, 2> Simulation::GetNnAltitudeObservation() const {
+    return impl_->f450_nn_altitude.Observe(impl_->barometer_sample, impl_->gps_sample);
+}
 AltitudeCommands Simulation::GetAltitudeCommands() const {
     if (impl_->active == ControllerType::F450NnAltitude) {
         const auto values = impl_->f450_nn_altitude.GetNnAltitudeCommands();
-        return {values.base, values.correction, values.collective};
+        return {values.base, values.correction, values.throttle_command};
     }
     return impl_->f450_position_hold.GetAltitudeCommands();
 }

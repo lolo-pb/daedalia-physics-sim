@@ -2,3 +2,5 @@
 /imgui.ini
 /outputs/*
 !/outputs/plot_altitude.py
+
+__pycache__/

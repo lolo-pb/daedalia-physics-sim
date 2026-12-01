@@ -1,0 +1,68 @@
+"""Dependency-free interface to the F450 altitude-training episode."""
+import json
+import math
+from pathlib import Path
+import random
+import subprocess
+
+
+class AltitudeEnv:
+    """Observations are 12 (height error ft, upward speed ft/s, previous throttle command) frames."""
+
+    def __init__(self, mass_range=(1.4, 1.6), fixed_mass=None, seed=None, executable=None):
+        low, high = mass_range
+        if not (math.isfinite(low) and math.isfinite(high) and 0 < low <= high):
+            raise ValueError("mass_range must contain positive, ordered finite values")
+        if fixed_mass is not None and (not math.isfinite(fixed_mass) or fixed_mass <= 0):
+            raise ValueError("fixed_mass must be positive and finite")
+        self.mass_range = (low, high)
+        self.fixed_mass = fixed_mass
+        self.random = random.Random(seed)
+        executable = executable or Path(__file__).resolve().parents[1] / "build" / "daedalia"
+        self.process = subprocess.Popen([str(executable), "--altitude-training"], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.done = True
+
+    def _request(self, command, value):
+        self.process.stdin.write(f"{command} {value:.17g}\n")
+        self.process.stdin.flush()
+        for line in self.process.stdout:
+            if line.startswith("DAEDALIA "):
+                return json.loads(line[len("DAEDALIA "):])
+        raise RuntimeError(f"Simulator exited with status {self.process.wait()}")
+
+    def reset(self, *, seed=None, mass=None):
+        if seed is not None:
+            self.random.seed(seed)
+        selected = mass if mass is not None else self.fixed_mass
+        if selected is None:
+            selected = self.random.uniform(*self.mass_range)
+        if not math.isfinite(selected) or selected <= 0:
+            raise ValueError("mass must be positive and finite")
+        result = self._request("reset", selected)
+        self.done = False
+        return result["observation"], {"mass_kg": result["mass_kg"], "tick": 0, "target_index": 0}
+
+    def step(self, throttle_command):
+        if self.done:
+            raise RuntimeError("Reset before stepping or after the episode ends")
+        if not math.isfinite(throttle_command) or not 0 <= throttle_command <= 1:
+            raise ValueError("throttle command must be between 0 and 1")
+        result = self._request("step", throttle_command)
+        self.done = result["done"]
+        return result["observation"], result["reward"], self.done, {
+            "mass_kg": result["mass_kg"], "tick": result["tick"], "target_index": result["target_index"]}
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.stdin.write("quit\n")
+            self.process.stdin.flush()
+        self.process.stdin.close()
+        self.process.stdout.close()
+        self.process.wait()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()

@@ -140,4 +140,34 @@ Run the NN altitude placeholder with:
 
     ./build/daedalia --trajectory-test f450 nn-altitude --mass-kg 1.6
 
-Its altitude correction currently returns zero.
+The NN controller defaults to a zero throttle command until a training command is supplied.
+
+
+## Altitude training environment
+
+`training.altitude_env.AltitudeEnv` provides a dependency-free Python interface to the
+headless F450 simulation. Build the simulator first, then for example:
+
+```python
+from training.altitude_env import AltitudeEnv
+
+with AltitudeEnv(seed=42, fixed_mass=1.5) as env:
+    observation, info = env.reset()
+    done = False
+    while not done:
+        observation, reward, done, info = env.step(0.4)
+```
+
+Without `fixed_mass`, each reset samples uniformly from `mass_range=(1.4, 1.6)` kg.
+`reset(seed=..., mass=...)` optionally reseeds and overrides the mass for that episode.
+The flat observation contains 12 newest-first triples: height error in feet, upward
+GPS speed in feet per second, and the throttle command applied during the preceding
+tick. The first triple is current; the others are 6, 12, ..., 66 ticks old. Before
+flight, missing history repeats the initial readings with a zero throttle command.
+
+Each step advances 1/60 second, returns the next observation and its negative squared
+height error as reward, and ends at 3,600 steps. Target changes apply to the observation
+at their trajectory tick, including the final target at tick 2400. `info` includes
+`tick`, `target_index` (0–7), and the actual `mass_kg`. The PID trajectory command
+above remains available for comparison. The environment does not require Gymnasium
+or provide a training algorithm.

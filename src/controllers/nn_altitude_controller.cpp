@@ -9,7 +9,6 @@ NN controller
 this one actually replaces all the altitude controllwith a NN
 */
 namespace {
-constexpr float base_throttle = 0.40675f; // perfect hover btween (0.40673 ; 0.40675)
 constexpr double Pi = 3.14159265358979323846;
 constexpr double TwoPi = 2.0 * Pi;
 
@@ -21,10 +20,6 @@ constexpr double MaxHorizontalTilt = 0.21255656; // tan(12 degrees)
 
 const vec3d world_up{0, 0, -1}; // in ned
 const vec3d body_up{0, 0, -1}; // in body
-
-// Placeholder for the future neural network. The result is an additive
-// normalized throttle correction; it currently makes no adjustment.
-float AltitudeCorrection() { return 0.0f; }
 
 constexpr PidConfig TiltPidConfig{
 		0.10f,
@@ -62,10 +57,6 @@ void MixMotorTargets(ControllerOutput &output, float throttle,
 	output.SetMotor(3, throttle - pitch_correction - roll_correction - yaw_correction);
 }
 
-double DotProduct(const SensorVector3 &left, const SensorVector3 &right) {
-	return left.x * right.x + left.y * right.y + left.z * right.z;
-}
-
 } // namespace
 
 NnAltitudeController::NnAltitudeController()
@@ -76,6 +67,7 @@ void NnAltitudeController::Reset() {
 	state = WakeUp;
 	exact_target_.reset();
 	altitude_commands_ = {};
+	throttle_command_ = 0;
 	altitude_target = 10;
 	pitch_pid_.Reset();
 	roll_pid_.Reset();
@@ -85,11 +77,7 @@ void NnAltitudeController::Update(const ControllerInput &input, ControllerOutput
 	timestep = input.timestep_seconds;
 	if (timestep <= 0) return;
 
-	if (state == WakeUp) {
-		MixMotorTargets(output, 0, 0, 0, 0);
-		state = Initializing;
-		return;
-	} else if (state == Initializing) {
+	if (state == WakeUp || state == Initializing) {
 		SetWorldEstimate(input);
 		state = Armed;
 	}
@@ -97,7 +85,7 @@ void NnAltitudeController::Update(const ControllerInput &input, ControllerOutput
 	UpdateAttitudeEstimate(input);
 	ApplyCorrections(input, output);
 
-	MixMotorTargets(output, altitude_commands_.collective, pitch_correction, roll_correction, 0);
+	MixMotorTargets(output, altitude_commands_.throttle_command, pitch_correction, roll_correction, 0);
 }
 
 void NnAltitudeController::UpdateAttitudeEstimate(const ControllerInput &input) {
@@ -126,19 +114,7 @@ void NnAltitudeController::ApplyCorrections(const ControllerInput &input, Contro
 		east_target_ft_ += PositionTargetRateFtPerSecond * KeyAxis(input.keys.d, input.keys.a) * timestep;
 		altitude_target += AltitudeTargetRateFtPerSecond * KeyAxis(input.keys.r, input.keys.f) * timestep;
 	}
-	const SensorVector3 body_up_in_world = RotateVector(body_to_ned_, body_up);
-
-	// If the drone is inverted
-	double vertical_alignment = DotProduct(world_up, body_up_in_world);
-
-	if (vertical_alignment >= 0.0) {
-		flipped = false;
-		const float correction = AltitudeCorrection();
-		altitude_commands_ = {base_throttle, correction, base_throttle + correction};
-	} else {
-		flipped = true;
-		altitude_commands_ = {};
-	}
+	altitude_commands_ = {0, 0, AltitudeCorrection()};
 
 	const double north_tilt = UpdatePositionAxis(north_target_ft_ - position.x, velocity.x, timestep, north_integral_);
 	const double east_tilt = UpdatePositionAxis(east_target_ft_ - position.y, velocity.y, timestep, east_integral_);
@@ -170,10 +146,11 @@ void NnAltitudeController::SetWorldEstimate(const ControllerInput &input) {
 	body_to_ned_ = NormalizeQuaternion(MultiplyQuaternions(align_north, body_to_ned_));
 }
 
-/*
-we are getting there, we need to change gyro.y from the pid corrections for altitude
+float NnAltitudeController::AltitudeCorrection() const {
+	return std::clamp(throttle_command_, 0.0f, 1.0f);
+}
 
-and need to work in the initializations and reset.
-
-update pid to just recieve error and timestep
-*/
+std::array<double, 2> NnAltitudeController::Observe(const BarometerSample &barometer, const GpsSample &gps) const {
+	const double target = exact_target_ ? exact_target_->height_ft : altitude_target;
+	return {target - BarometricAltitudeFt(barometer.pressure_psf), -gps.velocity_ned_ft_per_second.z};
+}
