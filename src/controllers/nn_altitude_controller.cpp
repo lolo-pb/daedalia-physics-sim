@@ -85,7 +85,11 @@ void NnAltitudeController::Update(const ControllerInput &input, ControllerOutput
 	UpdateAttitudeEstimate(input);
 	ApplyCorrections(input, output);
 
-	MixMotorTargets(output, altitude_commands_.throttle_command, pitch_correction, roll_correction, 0);
+	const double vertical_alignment = -RotateVector(body_to_ned_, body_up).z;
+	const float throttle = vertical_alignment > 0
+			? std::min(1.0, altitude_commands_.throttle_command / vertical_alignment)
+			: 0;
+	MixMotorTargets(output, throttle, pitch_correction, roll_correction, 0);
 }
 
 void NnAltitudeController::UpdateAttitudeEstimate(const ControllerInput &input) {
