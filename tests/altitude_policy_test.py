@@ -13,7 +13,8 @@ from training.train_altitude import collect_flight, train, update_policy
 class ShortFlight:
     """Exercise the rollout and update path without launching the simulator."""
 
-    def reset(self):
+    def reset(self, *, random_route):
+        assert random_route
         self.commands = []
         return [6.0, 0.0, 0.0], {}
 

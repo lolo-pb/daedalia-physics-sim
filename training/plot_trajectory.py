@@ -33,27 +33,31 @@ def pid_trajectory(executable, mass):
 
 
 @torch.inference_mode()
-def policy_trajectory(env, checkpoint, mass, targets):
+def policy_trajectory(env, checkpoint, mass, trajectory_seed):
     policy = AltitudePolicy()
     policy.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
     policy.eval()
-    observation, _ = env.reset(mass=mass)
+    observation, info = env.reset(mass=mass, trajectory_seed=trajectory_seed)
+    waypoints = info["targets"]
+    targets = []
     hidden = None
     heights = []
     # Sample before stepping, at the same ticks as the PID recording (0 through 3599).
-    for target in targets:
+    done = False
+    while not done:
+        target = waypoints[info["target_index"]][2]
+        targets.append(target)
         heights.append(target - observation[0])
         distribution, _, hidden = policy(torch.tensor([observation]), hidden)
-        observation, _, done, _ = env.step(distribution.mean.sigmoid().item())
-    if not done:
-        raise RuntimeError("PID and policy trajectories have different lengths")
-    return heights
+        observation, _, done, info = env.step(distribution.mean.sigmoid().item())
+    return targets, heights
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", type=Path, nargs="+")
     parser.add_argument("--mass-kg", type=float, default=1.5)
+    parser.add_argument("--trajectory-seed", type=int, help="Plot policies on this random route")
     parser.add_argument("--output", type=Path, default=Path("outputs/training/trajectory_comparison.png"),
                         help="Base filename for numbered PNGs")
     args = parser.parse_args()
@@ -71,19 +75,28 @@ def main():
 
     torch.set_num_threads(1)
     executable = Path(__file__).resolve().parents[1] / "build" / "daedalia"
-    times, targets, pid_heights = pid_trajectory(executable, args.mass_kg)
-    curves = [("PID", pid_heights)]
+    curves = []
+    targets = None
+    if args.trajectory_seed is None:
+        times, targets, pid_heights = pid_trajectory(executable, args.mass_kg)
+        curves.append(("PID", pid_heights))
     stems = Counter(checkpoint.stem for checkpoint in args.checkpoints)
     with AltitudeEnv(executable=executable, stderr=subprocess.DEVNULL) as env:
         for checkpoint in args.checkpoints:
-            heights = policy_trajectory(env, checkpoint, args.mass_kg, targets)
+            route, heights = policy_trajectory(env, checkpoint, args.mass_kg, args.trajectory_seed)
+            if targets is None:
+                targets = route
+                times = [tick / 60 for tick in range(len(route))]
+            elif route != targets:
+                raise RuntimeError("Target sequences differ between flights")
             label = checkpoint.stem
             if stems[label] > 1:
                 label = f"{checkpoint.parent.name}/{label}"
             curves.append((label, heights))
 
     fig, altitude_ax = plt.subplots(figsize=(12, 5), layout="constrained")
-    fig.suptitle(f"F450 altitude tracking · {args.mass_kg:g} kg")
+    route_label = "" if args.trajectory_seed is None else f" · route seed {args.trajectory_seed}"
+    fig.suptitle(f"F450 altitude tracking · {args.mass_kg:g} kg{route_label}")
     altitude_ax.step([*times, 60], [*targets, targets[-1]], where="post",
                      color="black", linestyle="--", label="Target altitude")
     for label, heights in curves:
@@ -96,13 +109,20 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     for number in count(1):
         path = args.output.with_stem(f"{args.output.stem}_{number}")
+        csv_path = path.with_suffix(".csv")
+        if csv_path.exists():
+            continue
         try:
             output = path.open("xb")
         except FileExistsError:
             continue
         with output:
             fig.savefig(output, format="png", dpi=160)
-        print(f"Saved {path}")
+        with csv_path.open("x", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["time_s", "target_height_ft", *(f"{label}_height_ft" for label, _ in curves)])
+            writer.writerows(zip(times, targets, *(heights for _, heights in curves), strict=True))
+        print(f"Saved {path} and {csv_path}")
         break
 
 

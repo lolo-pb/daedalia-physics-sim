@@ -6,8 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from training.altitude_env import AltitudeEnv
 
 
-def flight(env, fixed_command=None):
-    initial, info = env.reset(seed=123, mass=1.5)
+def flight(env, fixed_command=None, trajectory_seed=None):
+    initial, info = env.reset(seed=123, mass=1.5, trajectory_seed=trajectory_seed)
     assert abs(info["mass_kg"] - 1.5) < 0.001
     assert len(initial) == 3 and initial[2] == 0
     results = []
@@ -38,4 +38,27 @@ with AltitudeEnv(seed=42) as env:
     _, second = env.reset(seed=42)
     assert first["mass_kg"] == second["mass_kg"]
     assert 1.4 <= first["mass_kg"] <= 1.6
+    def route_sequence(insert_validation=False):
+        sequence = []
+        for i in range(8):
+            _, info = env.reset(random_route=True, seed=123 if i == 0 else None)
+            targets = info["targets"]
+            assert len(targets) == 8 and targets[0] == targets[-1] == [0, 0, 10]
+            for previous, (north, east, height) in zip(targets, targets[1:-1]):
+                assert -10 <= north <= 10 and -10 <= east <= 10 and 8 <= height <= 16
+                assert abs(height - previous[2]) >= 3
+            assert info["trajectory_seed"] >= 3
+            sequence.append(info)
+            # A held-out flight must not consume the training RNG.
+            if i == 3 and insert_validation:
+                env.reset(mass=1.5, trajectory_seed=0)
+        return sequence
+
+    sequence = route_sequence()
+    assert sequence == route_sequence(insert_validation=True)
+    assert len({str(item["targets"]) for item in sequence}) == len(sequence)
+    seed = sequence[0]["trajectory_seed"]
+    replay = flight(env, trajectory_seed=seed)
+    assert replay == flight(env, trajectory_seed=seed)
+    assert replay != flight(env, trajectory_seed=sequence[1]["trajectory_seed"])
 print("Altitude training episode checks passed")

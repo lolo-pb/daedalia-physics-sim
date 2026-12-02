@@ -5,7 +5,10 @@ cmake --build build
 
 ## NN project
 
+- One update collects 4 fresh flights and trains on that batch.
+- One epoch is one pass over those 4 flights. The trainer runs 4 epochs per update, shown as 4 PPO passes in the log.
 
+So Update 1/100 means the trainer finished its first batch of 4 flights, including all 4 passes over them.
 
 # Future work
 

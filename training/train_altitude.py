@@ -39,7 +39,7 @@ class Flight(NamedTuple):
 
 @torch.no_grad()
 def collect_flight(env, policy):
-    observation, _ = env.reset()
+    observation, _ = env.reset(random_route=True)
     hidden = None
     observations, samples, log_probs, values, rewards = [], [], [], [], []
     done = False
@@ -101,7 +101,8 @@ def save_policy(weights, path):
 
 
 def validation_rmse(env, policy):
-    return mean(evaluate_flight(env, policy, mass, report=False) for mass in EVAL_MASSES)
+    return mean(evaluate_flight(env, policy, mass, report=False, trajectory_seed=seed)
+                for seed, mass in enumerate(EVAL_MASSES))
 
 
 def create_run_dir(output_dir):
@@ -130,7 +131,7 @@ def train(env, policy, updates, seed, output_dir):
         best = validation_rmse(env, policy)
         run_best = best
         run_best_weights = latest_weights
-        print(f"Starting policy | validation RMSE {best:.3f} ft", flush=True)
+        print(f"Starting policy | random-route validation RMSE {best:.3f} ft", flush=True)
         previous_best = math.inf
         if best_path.exists():
             previous = deepcopy(policy)
@@ -168,7 +169,7 @@ def train(env, policy, updates, seed, output_dir):
                   f"| mean return {mean(returns):,.0f} | altitude RMSE {mean(errors):.2f} ft mean, "
                   f"{max(errors):.2f} ft worst | throttle {throttle:.3f} "
                   f"| policy loss {policy_loss:.4f}, value loss {value_loss:.4f} "
-                  f"| validation RMSE {score:.3f} ft (best {best:.3f}) "
+                  f"| random-route validation RMSE {score:.3f} ft (best {best:.3f}) "
                   f"| {steps / rollout_seconds:,.0f} rollout steps/s", flush=True)
     finally:
         completed_updates, latest_weights = last_completed
@@ -180,8 +181,8 @@ def train(env, policy, updates, seed, output_dir):
 
 
 @torch.inference_mode()
-def evaluate_flight(env, policy, mass, report=True):
-    observation, _ = env.reset(mass=mass)
+def evaluate_flight(env, policy, mass, report=True, trajectory_seed=None):
+    observation, _ = env.reset(mass=mass, trajectory_seed=trajectory_seed)
     hidden = None
     squared_error = 0.0
     tick_times = []

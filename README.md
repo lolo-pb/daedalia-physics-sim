@@ -193,7 +193,16 @@ python -m training.train_altitude --init-from outputs/training/pretrained.pt --u
 python -m training.train_altitude --evaluate outputs/training/warm_ppo/best.pt
 ```
 
-The trainer measures deterministic mean RMSE at 1.4, 1.5, and 1.6 kg before
+Each PPO flight draws a new route seed from the run's seeded generator. At
+10, 15, 20, 25, 30 and 35 seconds, the simulator selects the corresponding
+waypoint from that flight's route: north/east within ±10 ft and height 8–16 ft,
+with at least 3 ft between consecutive heights for these six draws. Flights
+start at a target of (0, 0, 10) ft and return there at 40 seconds. To replay
+a flight, pass its reset information's mass and trajectory seed to
+`env.reset(mass=..., trajectory_seed=...)`.
+
+The trainer measures deterministic mean RMSE on three fixed random routes
+(seeds 0, 1 and 2 at 1.4, 1.5 and 1.6 kg respectively) before
 training and after every update. `best.pt` retains the lowest-scoring weights,
 including the starting policy and any previous best in that output directory.
 `latest.pt` holds the most recent update. Loading weights starts a new optimizer.
@@ -210,6 +219,7 @@ python -m training.train_altitude --evaluate outputs/training/latest.pt
 python -m unittest discover -s tests -p altitude_policy_test.py
 ```
 
+The standalone evaluation and default plots use the original hardcoded route.
 Evaluation flies at 1.4, 1.5, and 1.6 kg and reports altitude RMSE and wall time per
 tick. Tick time includes the network and simulator round trip.
 
@@ -224,3 +234,7 @@ python -m training.plot_trajectory --mass-kg 1.5 \
 Each comparison saves to the next available numbered PNG, starting with
 `outputs/training/trajectory_comparison_1.png`. It shows altitude and the target
 steps, with RMSE in the legend. Add checkpoint paths to compare more snapshots.
+
+Each graph also saves a CSV with the same number, containing time, target height,
+and each plotted controller’s altitude in feet. Pass `--trajectory-seed 44017`
+to plot the supplied policies on a repeatable random route.

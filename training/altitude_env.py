@@ -23,15 +23,16 @@ class AltitudeEnv:
                                         stdout=subprocess.PIPE, stderr=stderr, text=True, bufsize=1)
         self.done = True
 
-    def _request(self, command, value):
-        self.process.stdin.write(f"{command} {value:.17g}\n")
+    def _request(self, command, value, trajectory_seed=None):
+        suffix = "" if trajectory_seed is None else f" {trajectory_seed}"
+        self.process.stdin.write(f"{command} {value:.17g}{suffix}\n")
         self.process.stdin.flush()
         for line in self.process.stdout:
             if line.startswith("DAEDALIA "):
                 return json.loads(line[len("DAEDALIA "):])
         raise RuntimeError(f"Simulator exited with status {self.process.wait()}")
 
-    def reset(self, *, seed=None, mass=None):
+    def reset(self, *, seed=None, mass=None, random_route=False, trajectory_seed=None):
         if seed is not None:
             self.random.seed(seed)
         selected = mass if mass is not None else self.fixed_mass
@@ -39,9 +40,18 @@ class AltitudeEnv:
             selected = self.random.uniform(*self.mass_range)
         if not math.isfinite(selected) or selected <= 0:
             raise ValueError("mass must be positive and finite")
-        result = self._request("reset", selected)
+        if random_route:
+            if trajectory_seed is not None:
+                raise ValueError("Specify random_route or trajectory_seed")
+            # Seeds 0, 1 and 2 are reserved for validation.
+            trajectory_seed = self.random.randrange(3, 2**32)
+        if trajectory_seed is not None and (type(trajectory_seed) is not int or not 0 <= trajectory_seed < 2**32):
+            raise ValueError("trajectory_seed must be a 32-bit unsigned integer")
+        command = "reset" if trajectory_seed is None else "reset_seeded"
+        result = self._request(command, selected, trajectory_seed)
         self.done = False
-        return result["observation"], {"mass_kg": result["mass_kg"], "tick": 0, "target_index": 0}
+        return result["observation"], {"mass_kg": result["mass_kg"], "tick": 0, "target_index": 0,
+                                       "trajectory_seed": trajectory_seed, "targets": result["targets"]}
 
     def step(self, throttle_command):
         if self.done:
