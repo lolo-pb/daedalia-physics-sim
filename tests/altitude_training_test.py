@@ -9,21 +9,17 @@ from training.altitude_env import AltitudeEnv
 def flight(env, fixed_command=None):
     initial, info = env.reset(seed=123, mass=1.5)
     assert abs(info["mass_kg"] - 1.5) < 0.001
-    assert initial == initial[:3] * 12 and initial[2] == 0
-    frames = [initial[:3]]
+    assert len(initial) == 3 and initial[2] == 0
     results = []
     for tick in range(1, 3601):
         command = (tick % 11) / 20 if fixed_command is None else fixed_command
         observation, reward, done, info = env.step(command)
-        assert len(observation) == 36
+        assert len(observation) == 3
         assert math.isclose(observation[2], command, abs_tol=1e-7)
         assert math.isclose(reward, -observation[0] ** 2, rel_tol=1e-14)
         assert done == (tick == 3600)
         assert info["tick"] == tick
         assert info["target_index"] == sum(tick >= t for t in (600, 900, 1200, 1500, 1800, 2100, 2400))
-        frames.append(observation[:3])
-        for i in range(1, 12):
-            assert observation[3*i:3*i+3] == frames[max(0, tick - 6*i)]
         results.append((observation, reward, info))
     return initial, results
 

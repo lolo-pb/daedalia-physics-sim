@@ -7,9 +7,9 @@ import subprocess
 
 
 class AltitudeEnv:
-    """Observations are 12 (height error ft, upward speed ft/s, previous throttle command) frames."""
+    """One frame: height error (ft), upward speed (ft/s), and previous requested throttle."""
 
-    def __init__(self, mass_range=(1.4, 1.6), fixed_mass=None, seed=None, executable=None):
+    def __init__(self, mass_range=(1.4, 1.6), fixed_mass=None, seed=None, executable=None, *, stderr=None):
         low, high = mass_range
         if not (math.isfinite(low) and math.isfinite(high) and 0 < low <= high):
             raise ValueError("mass_range must contain positive, ordered finite values")
@@ -20,7 +20,7 @@ class AltitudeEnv:
         self.random = random.Random(seed)
         executable = executable or Path(__file__).resolve().parents[1] / "build" / "daedalia"
         self.process = subprocess.Popen([str(executable), "--altitude-training"], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, text=True, bufsize=1)
+                                        stdout=subprocess.PIPE, stderr=stderr, text=True, bufsize=1)
         self.done = True
 
     def _request(self, command, value):

@@ -160,14 +160,60 @@ with AltitudeEnv(seed=42, fixed_mass=1.5) as env:
 
 Without `fixed_mass`, each reset samples uniformly from `mass_range=(1.4, 1.6)` kg.
 `reset(seed=..., mass=...)` optionally reseeds and overrides the mass for that episode.
-The flat observation contains 12 newest-first triples: height error in feet, upward
-GPS speed in feet per second, and the throttle command applied during the preceding
-tick. The first triple is current; the others are 6, 12, ..., 66 ticks old. Before
-flight, missing history repeats the initial readings with a zero throttle command.
+Each observation contains one frame: height error in feet, upward GPS speed in feet
+per second, and the preceding throttle command before tilt compensation. The previous
+command is zero at reset.
 
 Each step advances 1/60 second, returns the next observation and its negative squared
 height error as reward, and ends at 3,600 steps. Target changes apply to the observation
 at their trajectory tick, including the final target at tick 2400. `info` includes
 `tick`, `target_index` (0–7), and the actual `mass_kg`. The PID trajectory command
-above remains available for comparison. The environment does not require Gymnasium
-or provide a training algorithm.
+above remains available for comparison. The environment does not require Gymnasium.
+
+## Train and evaluate the recurrent altitude policy
+
+From the repository root, build the simulator and install the training dependency
+in a Python environment:
+
+```sh
+cmake --build build
+python -m pip install --index-url https://download.pytorch.org/whl/cpu -r training/requirements.txt
+python -m training.train_altitude --updates 100 --seed 42
+```
+
+The policy uses a 16-unit GRU and a 16-unit dense layer. Its hidden state resets
+between flights. Each PPO update follows four complete flights and prints return,
+altitude error, throttle, losses, and rollout speed. The latest policy is saved in
+`outputs/training/latest.pt`.
+
+For PPO fine-tuning from the pretrained controller:
+
+```sh
+python -m training.train_altitude --init-from outputs/training/pretrained.pt --updates 5 --output-dir outputs/training/warm_ppo
+python -m training.train_altitude --evaluate outputs/training/warm_ppo/best.pt
+```
+
+The trainer measures deterministic mean RMSE at 1.4, 1.5, and 1.6 kg before
+training and after every update. `best.pt` retains the lowest-scoring weights,
+including the starting policy and any previous best in that output directory.
+`latest.pt` holds the most recent update. Loading weights starts a new optimizer.
+
+```sh
+python -m training.train_altitude --evaluate outputs/training/latest.pt
+python -m unittest discover -s tests -p altitude_policy_test.py
+```
+
+Evaluation flies at 1.4, 1.5, and 1.6 kg and reports altitude RMSE and wall time per
+tick. Tick time includes the network and simulator round trip.
+
+To plot the fixed trajectory at the same mass for PID and any saved policies:
+
+```sh
+python -m pip install matplotlib
+python -m training.plot_trajectory --mass-kg 1.5 \
+  outputs/training/pretrained.pt outputs/training/warm_ppo/best.pt
+```
+
+The PNG goes to `outputs/training/trajectory_comparison.png`. The top panel shows
+altitude and the target steps. The bottom panel shows signed tracking error, with
+positive values above target. Add checkpoint paths to compare more snapshots.
