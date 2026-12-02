@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+from collections import Counter
+from itertools import count
 import math
 from pathlib import Path
 import subprocess
@@ -52,7 +54,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", type=Path, nargs="+")
     parser.add_argument("--mass-kg", type=float, default=1.5)
-    parser.add_argument("--output", type=Path, default=Path("outputs/training/trajectory_comparison.png"))
+    parser.add_argument("--output", type=Path, default=Path("outputs/training/trajectory_comparison.png"),
+                        help="Base filename for numbered PNGs")
     args = parser.parse_args()
     if not math.isfinite(args.mass_kg) or args.mass_kg <= 0:
         parser.error("--mass-kg must be positive and finite")
@@ -70,29 +73,37 @@ def main():
     executable = Path(__file__).resolve().parents[1] / "build" / "daedalia"
     times, targets, pid_heights = pid_trajectory(executable, args.mass_kg)
     curves = [("PID", pid_heights)]
+    stems = Counter(checkpoint.stem for checkpoint in args.checkpoints)
     with AltitudeEnv(executable=executable, stderr=subprocess.DEVNULL) as env:
         for checkpoint in args.checkpoints:
             heights = policy_trajectory(env, checkpoint, args.mass_kg, targets)
-            curves.append((f"{checkpoint.parent.name}/{checkpoint.stem}", heights))
+            label = checkpoint.stem
+            if stems[label] > 1:
+                label = f"{checkpoint.parent.name}/{label}"
+            curves.append((label, heights))
 
-    fig, (altitude_ax, error_ax) = plt.subplots(2, 1, sharex=True, figsize=(12, 7), layout="constrained")
+    fig, altitude_ax = plt.subplots(figsize=(12, 5), layout="constrained")
     fig.suptitle(f"F450 altitude tracking · {args.mass_kg:g} kg")
     altitude_ax.step([*times, 60], [*targets, targets[-1]], where="post",
                      color="black", linestyle="--", label="Target altitude")
-    error_ax.axhline(0, color="black", linewidth=0.8)
     for label, heights in curves:
         errors = [height - target for height, target in zip(heights, targets)]
         rmse = math.sqrt(sum(error**2 for error in errors) / len(errors))
-        line, = altitude_ax.plot(times, heights, linewidth=1.2, label=f"{label} ({rmse:.2f} ft RMSE)")
-        error_ax.plot(times, errors, color=line.get_color(), linewidth=1.2)
-    altitude_ax.set_ylabel("Altitude above launch (ft)")
+        altitude_ax.plot(times, heights, linewidth=1.2, label=f"{label} ({rmse:.2f} ft RMSE)")
+    altitude_ax.set(xlabel="Time (s)", ylabel="Altitude above launch (ft)", xlim=(0, 60))
     altitude_ax.legend()
-    error_ax.set(xlabel="Time (s)", ylabel="Altitude − target (ft)", xlim=(0, 60))
-    for ax in (altitude_ax, error_ax):
-        ax.grid(alpha=0.25)
+    altitude_ax.grid(alpha=0.25)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(args.output, dpi=160)
-    print(f"Saved {args.output}")
+    for number in count(1):
+        path = args.output.with_stem(f"{args.output.stem}_{number}")
+        try:
+            output = path.open("xb")
+        except FileExistsError:
+            continue
+        with output:
+            fig.savefig(output, format="png", dpi=160)
+        print(f"Saved {path}")
+        break
 
 
 if __name__ == "__main__":

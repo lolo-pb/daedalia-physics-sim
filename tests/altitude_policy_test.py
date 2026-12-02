@@ -79,6 +79,26 @@ class AltitudePolicyTest(unittest.TestCase):
                 train(ShortFlight(), self.policy, 1, 42, path)
             best = torch.load(path / "best.pt", weights_only=True)
             latest = torch.load(path / "latest.pt", weights_only=True)
+            run_dir = path / "runs" / "run_1"
+            torch.testing.assert_close(torch.load(run_dir / "best_1_updates.pt", weights_only=True), best)
+            torch.testing.assert_close(torch.load(run_dir / "latest_1_updates.pt", weights_only=True), latest)
+        torch.testing.assert_close(best["actor.weight"], starting)
+        torch.testing.assert_close(latest["actor.weight"], self.policy.actor.weight)
+        self.assertFalse(torch.equal(latest["actor.weight"], starting))
+
+    def test_interrupted_validation_preserves_numbered_run_checkpoints(self):
+        starting = self.policy.actor.weight.detach().clone()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            old_run = path / "runs" / "run_1"
+            old_run.mkdir(parents=True)
+            with patch("training.train_altitude.validation_rmse", side_effect=[2.5, KeyboardInterrupt]):
+                with self.assertRaises(KeyboardInterrupt):
+                    train(ShortFlight(), self.policy, 2, 42, path)
+            run_dir = old_run.with_name("run_2")
+            best = torch.load(run_dir / "best_1_updates.pt", weights_only=True)
+            latest = torch.load(run_dir / "latest_1_updates.pt", weights_only=True)
+            self.assertEqual(list(old_run.iterdir()), [])
         torch.testing.assert_close(best["actor.weight"], starting)
         torch.testing.assert_close(latest["actor.weight"], self.policy.actor.weight)
         self.assertFalse(torch.equal(latest["actor.weight"], starting))

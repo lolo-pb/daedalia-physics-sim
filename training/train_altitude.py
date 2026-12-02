@@ -3,6 +3,7 @@
 import argparse
 from collections import deque
 from copy import deepcopy
+from itertools import count
 import math
 from pathlib import Path
 import random
@@ -93,9 +94,9 @@ def update_policy(policy, optimizer, flights, rng):
     return mean(policy_losses), mean(value_losses)
 
 
-def save_policy(policy, path):
+def save_policy(weights, path):
     temporary = path.with_suffix(".tmp")
-    torch.save(policy.state_dict(), temporary)
+    torch.save(weights, temporary)
     temporary.replace(path)
 
 
@@ -103,48 +104,79 @@ def validation_rmse(env, policy):
     return mean(evaluate_flight(env, policy, mass, report=False) for mass in EVAL_MASSES)
 
 
+def create_run_dir(output_dir):
+    runs_dir = output_dir / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for number in count(1):
+        run_dir = runs_dir / f"run_{number}"
+        try:
+            run_dir.mkdir()
+        except FileExistsError:
+            continue
+        return run_dir
+
+
 def train(env, policy, updates, seed, output_dir):
     rng = random.Random(seed)
     optimizer = torch.optim.Adam(policy.parameters(), lr=LEARNING_RATE)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    run_dir = create_run_dir(output_dir)
     checkpoint = output_dir / "latest.pt"
     best_path = output_dir / "best.pt"
-    best = validation_rmse(env, policy)
-    print(f"Starting policy | validation RMSE {best:.3f} ft", flush=True)
-    previous_best = math.inf
-    if best_path.exists():
-        previous = deepcopy(policy)
-        previous.load_state_dict(torch.load(best_path, map_location="cpu", weights_only=True))
-        previous_best = validation_rmse(env, previous)
-    if best < previous_best:
-        save_policy(policy, best_path)
-    else:
-        best = previous_best
-    print(f"CPU | seed {seed} | {updates} updates | {FLIGHTS_PER_UPDATE} flights/update "
-          f"| {PPO_PASSES} PPO passes | lr {LEARNING_RATE:g} | masses 1.4–1.6 kg "
-          f"| checkpoint {checkpoint}", flush=True)
-    total_steps = 0
-    for update in range(1, updates + 1):
-        start = perf_counter()
-        flights = [collect_flight(env, policy) for _ in range(FLIGHTS_PER_UPDATE)]
-        rollout_seconds = perf_counter() - start
-        steps = sum(len(flight.rewards) for flight in flights)
-        total_steps += steps
-        returns = [flight.rewards.sum().item() for flight in flights]
-        errors = [math.sqrt(-flight.rewards.mean().item()) for flight in flights]
-        throttle = torch.cat([flight.samples for flight in flights]).sigmoid().mean().item()
-        policy_loss, value_loss = update_policy(policy, optimizer, flights, rng)
-        save_policy(policy, checkpoint)
-        score = validation_rmse(env, policy)
-        if score < best:
-            best = score
-            save_policy(policy, best_path)
-        print(f"Update {update}/{updates} | {update * FLIGHTS_PER_UPDATE} flights, {total_steps:,} steps "
-              f"| mean return {mean(returns):,.0f} | altitude RMSE {mean(errors):.2f} ft mean, "
-              f"{max(errors):.2f} ft worst | throttle {throttle:.3f} "
-              f"| policy loss {policy_loss:.4f}, value loss {value_loss:.4f} "
-              f"| validation RMSE {score:.3f} ft (best {best:.3f}) "
-              f"| {steps / rollout_seconds:,.0f} rollout steps/s", flush=True)
+    latest_weights = deepcopy(policy.state_dict())
+    last_completed = (0, latest_weights)
+    run_best_weights = None
+    try:
+        print(f"Run checkpoints | {run_dir}", flush=True)
+        best = validation_rmse(env, policy)
+        run_best = best
+        run_best_weights = latest_weights
+        print(f"Starting policy | validation RMSE {best:.3f} ft", flush=True)
+        previous_best = math.inf
+        if best_path.exists():
+            previous = deepcopy(policy)
+            previous.load_state_dict(torch.load(best_path, map_location="cpu", weights_only=True))
+            previous_best = validation_rmse(env, previous)
+        if best < previous_best:
+            save_policy(latest_weights, best_path)
+        else:
+            best = previous_best
+        print(f"CPU | seed {seed} | {updates} updates | {FLIGHTS_PER_UPDATE} flights/update "
+              f"| {PPO_PASSES} PPO passes | lr {LEARNING_RATE:g} | masses 1.4–1.6 kg "
+              f"| checkpoint {checkpoint}", flush=True)
+        total_steps = 0
+        for update in range(1, updates + 1):
+            start = perf_counter()
+            flights = [collect_flight(env, policy) for _ in range(FLIGHTS_PER_UPDATE)]
+            rollout_seconds = perf_counter() - start
+            steps = sum(len(flight.rewards) for flight in flights)
+            total_steps += steps
+            returns = [flight.rewards.sum().item() for flight in flights]
+            errors = [math.sqrt(-flight.rewards.mean().item()) for flight in flights]
+            throttle = torch.cat([flight.samples for flight in flights]).sigmoid().mean().item()
+            policy_loss, value_loss = update_policy(policy, optimizer, flights, rng)
+            latest_weights = deepcopy(policy.state_dict())
+            last_completed = (update, latest_weights)
+            save_policy(latest_weights, checkpoint)
+            score = validation_rmse(env, policy)
+            if score < run_best:
+                run_best = score
+                run_best_weights = latest_weights
+            if score < best:
+                best = score
+                save_policy(latest_weights, best_path)
+            print(f"Update {update}/{updates} | {update * FLIGHTS_PER_UPDATE} flights, {total_steps:,} steps "
+                  f"| mean return {mean(returns):,.0f} | altitude RMSE {mean(errors):.2f} ft mean, "
+                  f"{max(errors):.2f} ft worst | throttle {throttle:.3f} "
+                  f"| policy loss {policy_loss:.4f}, value loss {value_loss:.4f} "
+                  f"| validation RMSE {score:.3f} ft (best {best:.3f}) "
+                  f"| {steps / rollout_seconds:,.0f} rollout steps/s", flush=True)
+    finally:
+        completed_updates, latest_weights = last_completed
+        suffix = f"{completed_updates}_updates.pt"
+        save_policy(latest_weights, run_dir / f"latest_{suffix}")
+        if run_best_weights is not None:
+            save_policy(run_best_weights, run_dir / f"best_{suffix}")
+        print(f"Archived checkpoints | {run_dir} | {completed_updates} completed updates", flush=True)
 
 
 @torch.inference_mode()

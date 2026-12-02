@@ -198,6 +198,13 @@ training and after every update. `best.pt` retains the lowest-scoring weights,
 including the starting policy and any previous best in that output directory.
 `latest.pt` holds the most recent update. Loading weights starts a new optimizer.
 
+On normal completion or Ctrl+C, the trainer archives the run in `runs/run_1/`,
+`runs/run_2/`, and so on under the output directory. A run with 157 completed
+updates produces `best_157_updates.pt` and `latest_157_updates.pt`. The best
+checkpoint holds the run's lowest validated RMSE. The latest checkpoint holds
+the most recent completed update or the starting weights if no update finished.
+If the first validation is interrupted, the archive has only `latest_0_updates.pt`.
+
 ```sh
 python -m training.train_altitude --evaluate outputs/training/latest.pt
 python -m unittest discover -s tests -p altitude_policy_test.py
@@ -214,6 +221,6 @@ python -m training.plot_trajectory --mass-kg 1.5 \
   outputs/training/pretrained.pt outputs/training/warm_ppo/best.pt
 ```
 
-The PNG goes to `outputs/training/trajectory_comparison.png`. The top panel shows
-altitude and the target steps. The bottom panel shows signed tracking error, with
-positive values above target. Add checkpoint paths to compare more snapshots.
+Each comparison saves to the next available numbered PNG, starting with
+`outputs/training/trajectory_comparison_1.png`. It shows altitude and the target
+steps, with RMSE in the legend. Add checkpoint paths to compare more snapshots.
