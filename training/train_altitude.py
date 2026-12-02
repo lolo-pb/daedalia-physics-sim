@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 import torch
 
-from training.altitude_env import AltitudeEnv
+from training.altitude_env import AltitudeEnv, TRAINING_MASS_RANGE
 from training.altitude_policy import AltitudePolicy
 
 
@@ -27,6 +27,7 @@ DISCOUNT = 0.995
 GAE_LAMBDA = 0.98
 VALUE_WEIGHT = 0.5
 EVAL_MASSES = (1.4, 1.5, 1.6)
+VALIDATION_MASSES = (TRAINING_MASS_RANGE[0], 1.5, TRAINING_MASS_RANGE[1])
 
 
 class Flight(NamedTuple):
@@ -102,7 +103,7 @@ def save_policy(weights, path):
 
 def validation_rmse(env, policy):
     return mean(evaluate_flight(env, policy, mass, report=False, trajectory_seed=seed)
-                for seed, mass in enumerate(EVAL_MASSES))
+                for seed, mass in enumerate(VALIDATION_MASSES))
 
 
 def create_run_dir(output_dir):
@@ -142,7 +143,8 @@ def train(env, policy, updates, seed, output_dir):
         else:
             best = previous_best
         print(f"CPU | seed {seed} | {updates} updates | {FLIGHTS_PER_UPDATE} flights/update "
-              f"| {PPO_PASSES} PPO passes | lr {LEARNING_RATE:g} | masses 1.4–1.6 kg "
+              f"| {PPO_PASSES} PPO passes | lr {LEARNING_RATE:g} "
+              f"| masses {TRAINING_MASS_RANGE[0]:g}–{TRAINING_MASS_RANGE[1]:g} kg "
               f"| checkpoint {checkpoint}", flush=True)
         total_steps = 0
         for update in range(1, updates + 1):

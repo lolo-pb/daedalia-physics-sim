@@ -37,7 +37,7 @@ with AltitudeEnv(seed=42) as env:
     _, first = env.reset(seed=42)
     _, second = env.reset(seed=42)
     assert first["mass_kg"] == second["mass_kg"]
-    assert 1.4 <= first["mass_kg"] <= 1.6
+    assert 1.2 <= first["mass_kg"] <= 1.8
     def route_sequence(insert_validation=False):
         sequence = []
         for i in range(8):
@@ -45,7 +45,7 @@ with AltitudeEnv(seed=42) as env:
             targets = info["targets"]
             assert len(targets) == 8 and targets[0] == targets[-1] == [0, 0, 10]
             for previous, (north, east, height) in zip(targets, targets[1:-1]):
-                assert -10 <= north <= 10 and -10 <= east <= 10 and 8 <= height <= 16
+                assert -15 <= north <= 15 and -15 <= east <= 15 and 6 <= height <= 20
                 assert abs(height - previous[2]) >= 3
             assert info["trajectory_seed"] >= 3
             sequence.append(info)
@@ -56,6 +56,10 @@ with AltitudeEnv(seed=42) as env:
 
     sequence = route_sequence()
     assert sequence == route_sequence(insert_validation=True)
+    assert any(not 1.4 <= info["mass_kg"] <= 1.6 for info in sequence)
+    intermediate = [target for info in sequence for target in info["targets"][1:-1]]
+    assert any(abs(north) > 10 or abs(east) > 10 for north, east, _ in intermediate)
+    assert any(not 8 <= height <= 16 for _, _, height in intermediate)
     assert len({str(item["targets"]) for item in sequence}) == len(sequence)
     seed = sequence[0]["trajectory_seed"]
     replay = flight(env, trajectory_seed=seed)

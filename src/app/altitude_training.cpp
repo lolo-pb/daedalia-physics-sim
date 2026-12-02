@@ -21,7 +21,7 @@ public:
     Episode(double mass, std::optional<std::uint32_t> seed) : aircraft_(GetAircraftDefinition(AircraftType::F450)) {
         if (seed) {
             std::mt19937 rng(*seed);
-            std::uniform_int_distribution<int> horizontal(-10, 10), altitude(8, 16);
+            std::uniform_int_distribution<int> horizontal(-15, 15), altitude(6, 20);
             for (std::size_t i = 1; i + 1 < trajectory_.size(); ++i) {
                 auto &target = trajectory_[i].target;
                 target.north_ft = horizontal(rng);

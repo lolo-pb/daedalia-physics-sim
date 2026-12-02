@@ -6,10 +6,13 @@ import random
 import subprocess
 
 
+TRAINING_MASS_RANGE = (1.2, 1.8)
+
+
 class AltitudeEnv:
     """One frame: height error (ft), upward speed (ft/s), and previous requested throttle."""
 
-    def __init__(self, mass_range=(1.4, 1.6), fixed_mass=None, seed=None, executable=None, *, stderr=None):
+    def __init__(self, mass_range=TRAINING_MASS_RANGE, fixed_mass=None, seed=None, executable=None, *, stderr=None):
         low, high = mass_range
         if not (math.isfinite(low) and math.isfinite(high) and 0 < low <= high):
             raise ValueError("mass_range must contain positive, ordered finite values")

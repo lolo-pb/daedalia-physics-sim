@@ -158,7 +158,7 @@ with AltitudeEnv(seed=42, fixed_mass=1.5) as env:
         observation, reward, done, info = env.step(0.4)
 ```
 
-Without `fixed_mass`, each reset samples uniformly from `mass_range=(1.4, 1.6)` kg.
+Without `fixed_mass`, each reset samples uniformly from `mass_range=(1.2, 1.8)` kg.
 `reset(seed=..., mass=...)` optionally reseeds and overrides the mass for that episode.
 Each observation contains one frame: height error in feet, upward GPS speed in feet
 per second, and the preceding throttle command before tilt compensation. The previous
@@ -195,14 +195,14 @@ python -m training.train_altitude --evaluate outputs/training/warm_ppo/best.pt
 
 Each PPO flight draws a new route seed from the run's seeded generator. At
 10, 15, 20, 25, 30 and 35 seconds, the simulator selects the corresponding
-waypoint from that flight's route: north/east within ±10 ft and height 8–16 ft,
+waypoint from that flight's route: north/east within ±15 ft and height 6–20 ft,
 with at least 3 ft between consecutive heights for these six draws. Flights
 start at a target of (0, 0, 10) ft and return there at 40 seconds. To replay
 a flight, pass its reset information's mass and trajectory seed to
-`env.reset(mass=..., trajectory_seed=...)`.
+`env.reset(mass=..., trajectory_seed=...)` with the same waypoint bounds.
 
 The trainer measures deterministic mean RMSE on three fixed random routes
-(seeds 0, 1 and 2 at 1.4, 1.5 and 1.6 kg respectively) before
+(seeds 0, 1 and 2 at 1.2, 1.5 and 1.8 kg respectively) before
 training and after every update. `best.pt` retains the lowest-scoring weights,
 including the starting policy and any previous best in that output directory.
 `latest.pt` holds the most recent update. Loading weights starts a new optimizer.
