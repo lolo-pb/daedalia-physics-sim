@@ -181,16 +181,34 @@ python -m pip install --index-url https://download.pytorch.org/whl/cpu -r traini
 python -m training.train_altitude --updates 100 --seed 42
 ```
 
+The full-throttle variant is also available at
+`python -m training.full-throttle.train`, which defaults to
+`outputs/training/full-throttle/`. The base-throttle variant shares the
+same PPO loop. Its separate controller uses `NN base throttle + PID correction`
+with the existing position-hold PID gains and motor mixer. The pretrained actor
+outputs the PID baseline of `0.40675` for every input. Generate that checkpoint
+once, then start PPO or evaluate it with:
+
+```sh
+python -m training.base-throttle.pretrain
+python -m training.base-throttle.train --init-from outputs/training/base-throttle/pretrained.pt --updates 100
+python -m training.base-throttle.train --evaluate outputs/training/base-throttle/best.pt
+```
+
+The base-throttle command saves its runs under `outputs/training/base-throttle/`
+by default. In the simulator UI, selecting **F450 NN base throttle + PID** uses
+the PID baseline until a base command is supplied by the training interface.
+
 The policy uses a 16-unit GRU and a 16-unit dense layer. Its hidden state resets
 between flights. Each PPO update follows four complete flights and prints return,
 altitude error, throttle, losses, and rollout speed. The latest policy is saved in
-`outputs/training/latest.pt`.
+`outputs/training/full-throttle/latest.pt`.
 
 For PPO fine-tuning from the pretrained controller:
 
 ```sh
-python -m training.train_altitude --init-from outputs/training/pretrained.pt --updates 5 --output-dir outputs/training/warm_ppo
-python -m training.train_altitude --evaluate outputs/training/warm_ppo/best.pt
+python -m training.train_altitude --init-from outputs/training/full-throttle/pretrained.pt --updates 5 --output-dir outputs/training/full-throttle/warm_ppo
+python -m training.train_altitude --evaluate outputs/training/full-throttle/warm_ppo/best.pt
 ```
 
 Each PPO flight draws a new route seed from the run's seeded generator. At
@@ -215,7 +233,7 @@ the most recent completed update or the starting weights if no update finished.
 If the first validation is interrupted, the archive has only `latest_0_updates.pt`.
 
 ```sh
-python -m training.train_altitude --evaluate outputs/training/latest.pt
+python -m training.train_altitude --evaluate outputs/training/full-throttle/latest.pt
 python -m unittest discover -s tests -p altitude_policy_test.py
 ```
 
@@ -228,12 +246,20 @@ To plot the fixed trajectory at the same mass for PID and any saved policies:
 ```sh
 python -m pip install matplotlib
 python -m training.plot_trajectory --mass-kg 1.5 \
-  outputs/training/pretrained.pt outputs/training/warm_ppo/best.pt
+  outputs/training/full-throttle/pretrained.pt outputs/training/full-throttle/warm_ppo/best.pt
 ```
 
 Each comparison saves to the next available numbered PNG, starting with
-`outputs/training/trajectory_comparison_1.png`. It shows altitude and the target
+`outputs/training/full-throttle/trajectory_comparison_1.png`. It shows altitude and the target
 steps, with RMSE in the legend. Add checkpoint paths to compare more snapshots.
+
+To compare the PID-initialized base-throttle policy with PID:
+
+```sh
+python -m training.plot_trajectory --controller base-throttle \
+  --output outputs/training/base-throttle/trajectory_comparison.png \
+  outputs/training/base-throttle/pretrained.pt
+```
 
 Each graph also saves a CSV with the same number, containing time, target height,
 and each plotted controller’s altitude in feet. Pass `--trajectory-seed 44017`

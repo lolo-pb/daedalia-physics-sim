@@ -1,6 +1,9 @@
+import csv
 import math
+import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from training.altitude_env import AltitudeEnv
@@ -65,4 +68,26 @@ with AltitudeEnv(seed=42) as env:
     replay = flight(env, trajectory_seed=seed)
     assert replay == flight(env, trajectory_seed=seed)
     assert replay != flight(env, trajectory_seed=sequence[1]["trajectory_seed"])
+
+# The PID teacher's base throttle must reproduce the original PID flight.
+with TemporaryDirectory() as directory:
+    executable = Path(__file__).resolve().parents[1] / "build" / "daedalia"
+    subprocess.run([str(executable), "--trajectory-test", "f450", "position-hold", "--mass-kg", "1.5"],
+                   cwd=directory, check=True, capture_output=True)
+    baseline, = (Path(directory) / "outputs").glob("f450_position-hold_trajectory_*.csv")
+    with baseline.open(newline="") as stream, AltitudeEnv(controller="base-throttle") as env:
+        observation, _ = env.reset(mass=1.5)
+        for tick, row in enumerate(csv.DictReader(stream)):
+            assert tick == int(row["tick"])
+            expected_error = float(row["target_height_ft"]) - float(row["height_ft"])
+            assert math.isclose(observation[0], expected_error, abs_tol=1e-9)
+            observation, _, done, _ = env.step(0.40675)
+        assert tick == 3599 and done
+        errors = []
+        for command in (0.3, 0.6):
+            env.reset(mass=1.5)
+            for _ in range(120):
+                observation, _, _, _ = env.step(command)
+            errors.append(observation[0])
+        assert errors[0] > errors[1]
 print("Altitude training episode checks passed")

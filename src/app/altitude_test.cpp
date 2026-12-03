@@ -39,6 +39,8 @@ std::string_view ControllerName(ControllerType type) {
 		return "position-hold";
 	case ControllerType::F450NnAltitude:
 		return "nn-altitude";
+	case ControllerType::F450NnBaseThrottle:
+		return "nn-base-throttle";
 	case ControllerType::C172Direct:
 		return "direct";
 	}

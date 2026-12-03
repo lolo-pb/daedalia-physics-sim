@@ -13,6 +13,7 @@
 #include "controllers/horizon_mode_controller.hpp"
 #include "controllers/position_hold_controller.hpp"
 #include "controllers/nn_altitude_controller.hpp"
+#include "controllers/nn_base_throttle_controller.hpp"
 #include "physics/jsbsim_backend.hpp"
 #include "sensors/ideal_imu.hpp"
 #include "sensors/ideal_gps.hpp"
@@ -35,6 +36,7 @@ struct Simulation::Impl {
     HorizonModeController f450_horizon;
     PositionHoldController f450_position_hold;
     NnAltitudeController f450_nn_altitude;
+    NnBaseThrottleController f450_nn_base;
     C172DirectController c172_direct;
     ControllerType active = ControllerType::F450Demo;
     ControllerOutput commands;
@@ -71,13 +73,20 @@ Simulation::~Simulation() = default;
 double Simulation::GetMassKg() const { return impl_->backend.GetMassKg(); }
 void Simulation::SetPositionTarget(PositionTarget target) {
     if (impl_->active == ControllerType::F450NnAltitude) impl_->f450_nn_altitude.SetTarget(target);
+    else if (impl_->active == ControllerType::F450NnBaseThrottle) impl_->f450_nn_base.SetTarget(target);
     else impl_->f450_position_hold.SetTarget(target);
 }
-void Simulation::SetNnThrottleCommand(float throttle_command) { impl_->f450_nn_altitude.SetThrottleCommand(throttle_command); }
+void Simulation::SetNnThrottleCommand(float throttle_command) {
+    if (impl_->active == ControllerType::F450NnBaseThrottle) impl_->f450_nn_base.SetThrottleCommand(throttle_command);
+    else impl_->f450_nn_altitude.SetThrottleCommand(throttle_command);
+}
 std::array<double, 2> Simulation::GetNnAltitudeObservation() const {
+    if (impl_->active == ControllerType::F450NnBaseThrottle)
+        return impl_->f450_nn_base.Observe(impl_->barometer_sample, impl_->gps_sample);
     return impl_->f450_nn_altitude.Observe(impl_->barometer_sample, impl_->gps_sample);
 }
 AltitudeCommands Simulation::GetAltitudeCommands() const {
+    if (impl_->active == ControllerType::F450NnBaseThrottle) return impl_->f450_nn_base.GetAltitudeCommands();
     if (impl_->active == ControllerType::F450NnAltitude) {
         const auto values = impl_->f450_nn_altitude.GetNnAltitudeCommands();
         return {values.base, values.correction, values.throttle_command};
@@ -96,6 +105,7 @@ void Simulation::SelectController(int slot) {
     impl_->f450_horizon.Reset();
     impl_->f450_position_hold.Reset();
     impl_->f450_nn_altitude.Reset();
+    impl_->f450_nn_base.Reset();
     impl_->c172_direct.Reset();
     impl_->commands.Clear();
 }
@@ -120,6 +130,9 @@ void Simulation::Step(const ControllerKeys &keys) {
     case ControllerType::F450NnAltitude:
         impl_->f450_nn_altitude.Update(input, impl_->commands);
         break;
+    case ControllerType::F450NnBaseThrottle:
+        impl_->f450_nn_base.Update(input, impl_->commands);
+        break;
     case ControllerType::C172Direct:
         impl_->c172_direct.Update(input, impl_->commands);
         break;
@@ -142,6 +155,7 @@ void Simulation::Reset() {
     impl_->f450_horizon.Reset();
     impl_->f450_position_hold.Reset();
     impl_->f450_nn_altitude.Reset();
+    impl_->f450_nn_base.Reset();
     impl_->c172_direct.Reset();
     impl_->commands.Clear();
     impl_->rotor_angles.fill(0);

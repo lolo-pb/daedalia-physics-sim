@@ -204,11 +204,11 @@ def evaluate_flight(env, policy, mass, report=True, trajectory_seed=None):
     return rmse
 
 
-def main():
+def main(*, controller="full-throttle", default_output_dir="outputs/training/full-throttle"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--updates", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", type=Path, default=Path("outputs/training"))
+    parser.add_argument("--output-dir", type=Path, default=Path(default_output_dir))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--evaluate", type=Path, metavar="CHECKPOINT")
     mode.add_argument("--init-from", type=Path, metavar="CHECKPOINT",
@@ -229,7 +229,7 @@ def main():
         print(f"Evaluating {args.evaluate} on CPU | real-time frame budget 16.67 ms", flush=True)
     with TemporaryFile(mode="w+t") as simulator_errors:
         try:
-            with AltitudeEnv(seed=args.seed, stderr=simulator_errors) as env:
+            with AltitudeEnv(seed=args.seed, controller=controller, stderr=simulator_errors) as env:
                 if args.evaluate:
                     for mass in EVAL_MASSES:
                         evaluate_flight(env, policy, mass)

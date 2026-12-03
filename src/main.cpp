@@ -15,8 +15,15 @@
 #include <string_view>
 
 int main(int argc, char **argv) {
-    if (argc == 2 && std::string_view(argv[1]) == "--altitude-training") {
-        try { RunAltitudeTraining(); return EXIT_SUCCESS; }
+    if (argc > 1 && std::string_view(argv[1]) == "--altitude-training") {
+        auto controller = ControllerType::F450NnAltitude;
+        if (argc == 3 && std::string_view(argv[2]) == "base-throttle") {
+            controller = ControllerType::F450NnBaseThrottle;
+        } else if (argc != 2) {
+            std::fprintf(stderr, "Usage: %s --altitude-training [base-throttle]\n", argv[0]);
+            return EXIT_FAILURE;
+        }
+        try { RunAltitudeTraining(controller); return EXIT_SUCCESS; }
         catch (const std::exception &error) { std::fprintf(stderr, "Daedalia: %s\n", error.what()); return EXIT_FAILURE; }
     }
 	if (argc > 1 && std::string_view(argv[1]) == "--trajectory-test") {
@@ -55,7 +62,7 @@ int main(int argc, char **argv) {
             std::printf("Trajectory: %s --trajectory-test f450 position-hold|nn-altitude [--mass-kg kg]\n", argv[0]);
 			std::printf("Usage: %s [--aircraft f450|c172] [--smoke-test]\n", argv[0]);
 			std::printf("       %s --altitude-test <aircraft> <controller> <seconds> [--plot]\n"
-									"Controllers: f450: demo, angle, horizon, position-hold, nn-altitude; c172: direct\n",
+									"Controllers: f450: demo, angle, horizon, position-hold, nn-altitude, nn-base-throttle; c172: direct\n",
 									argv[0]);
 			return EXIT_SUCCESS;
 		}

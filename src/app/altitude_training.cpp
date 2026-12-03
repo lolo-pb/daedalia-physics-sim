@@ -18,7 +18,8 @@ constexpr int EpisodeTicks = 3600;
 
 class Episode {
 public:
-    Episode(double mass, std::optional<std::uint32_t> seed) : aircraft_(GetAircraftDefinition(AircraftType::F450)) {
+    Episode(double mass, std::optional<std::uint32_t> seed, ControllerType controller)
+        : aircraft_(GetAircraftDefinition(AircraftType::F450)) {
         if (seed) {
             std::mt19937 rng(*seed);
             std::uniform_int_distribution<int> horizontal(-15, 15), altitude(6, 20);
@@ -34,7 +35,7 @@ public:
         aircraft_.empty_mass_kg = mass;
         sim_ = std::make_unique<Simulation>(aircraft_);
         const auto controllers = aircraft_.available_controllers;
-        const auto slot = std::ranges::find(controllers, ControllerType::F450NnAltitude);
+        const auto slot = std::ranges::find(controllers, controller);
         if (slot == controllers.end()) throw std::runtime_error("NN altitude controller unavailable");
         sim_->SelectController(static_cast<int>(slot - controllers.begin()) + 1);
         origin_ = sim_->GetLatestGpsSample().position_ned_ft;
@@ -88,7 +89,7 @@ private:
 };
 }
 
-void RunAltitudeTraining() {
+void RunAltitudeTraining(ControllerType controller) {
     std::unique_ptr<Episode> episode;
     std::string command;
     while (std::cin >> command) {
@@ -105,7 +106,7 @@ void RunAltitudeTraining() {
                 seed = number;
             }
             episode.reset();
-            episode = std::make_unique<Episode>(value, seed);
+            episode = std::make_unique<Episode>(value, seed, controller);
         } else if (command == "step") {
             if (!episode) throw std::runtime_error("Reset before stepping");
             if (value < 0 || value > 1) throw std::runtime_error("Throttle command must be between 0 and 1");

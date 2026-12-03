@@ -78,6 +78,7 @@ add_library(controller STATIC
     src/controllers/pid.cpp
     src/controllers/position_hold_controller.cpp
     src/controllers/nn_altitude_controller.cpp
+    src/controllers/nn_base_throttle_controller.cpp
     src/controllers/quaternion.cpp
 )
 target_include_directories(controller PUBLIC

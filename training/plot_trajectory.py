@@ -57,10 +57,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", type=Path, nargs="+")
     parser.add_argument("--mass-kg", type=float, default=1.5)
+    parser.add_argument("--controller", choices=("full-throttle", "base-throttle"), default="full-throttle",
+                        help="Controller used for the supplied checkpoints")
     parser.add_argument("--trajectory-seed", type=int, help="Plot policies on this random route")
-    parser.add_argument("--output", type=Path, default=Path("outputs/training/trajectory_comparison.png"),
+    parser.add_argument("--output", type=Path,
                         help="Base filename for numbered PNGs")
     args = parser.parse_args()
+    if args.output is None:
+        args.output = Path("outputs/training") / args.controller / "trajectory_comparison.png"
     if not math.isfinite(args.mass_kg) or args.mass_kg <= 0:
         parser.error("--mass-kg must be positive and finite")
     for checkpoint in args.checkpoints:
@@ -81,7 +85,7 @@ def main():
         times, targets, pid_heights = pid_trajectory(executable, args.mass_kg)
         curves.append(("PID", pid_heights))
     stems = Counter(checkpoint.stem for checkpoint in args.checkpoints)
-    with AltitudeEnv(executable=executable, stderr=subprocess.DEVNULL) as env:
+    with AltitudeEnv(executable=executable, controller=args.controller, stderr=subprocess.DEVNULL) as env:
         for checkpoint in args.checkpoints:
             route, heights = policy_trajectory(env, checkpoint, args.mass_kg, args.trajectory_seed)
             if targets is None:
