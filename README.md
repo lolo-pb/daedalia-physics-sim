@@ -6,7 +6,11 @@ The current aircraft are an F450 quadcopter and a Cessna 172, both backed by bun
 
 
 
-https://github.com/user-attachments/assets/694d7933-6e96-4514-844f-160b7822a8fc
+
+
+https://github.com/user-attachments/assets/0a095f94-b2ee-493a-8530-aa86a12ec4d6
+
+
 
 
 
